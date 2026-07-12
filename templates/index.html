@@ -1,0 +1,199 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Career Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css">
+<link rel="stylesheet" href="{% static 'css/index.css' %}">
+</head>
+<body>
+
+<div class="aurora" aria-hidden="true">
+  <span class="aurora__blob aurora__blob--a"></span>
+  <span class="aurora__blob aurora__blob--b"></span>
+</div>
+
+<header class="topbar">
+  <div class="topbar__mark">
+    <span class="topbar__mark-icon"><i class="bi bi-radar"></i></span>
+    <span>AI Career Assistant</span>
+  </div>
+  <nav class="topbar__nav" id="topNav">
+    <button type="button" class="nav-pill" data-nav="profile" hidden><i class="bi bi-person-badge"></i> Profile</button>
+    <button type="button" class="nav-pill" data-nav="jobs" hidden><i class="bi bi-briefcase"></i> Jobs</button>
+    <button type="button" class="nav-pill nav-pill--reset" data-nav="upload"><i class="bi bi-arrow-repeat"></i> New scan</button>
+  </nav>
+</header>
+
+<main id="app">
+
+  <!-- ================= SCREEN 1 · UPLOAD ================= -->
+  <section class="screen screen--active" id="screen-upload" aria-labelledby="uploadTitle">
+    <div class="hero">
+      <p class="eyebrow"><i class="bi bi-stars"></i> AI-powered career matching</p>
+      <h1 id="uploadTitle" class="hero__title">Find the role built for you</h1>
+      <p class="hero__subtitle">Upload your resume or describe yourself. Our AI reads your experience and matches you to real openings.</p>
+    </div>
+
+    <div class="glass-panel upload-panel">
+      <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload resume file">
+        <input type="file" id="fileInput" accept=".pdf,.docx,.txt" hidden>
+        <div class="dropzone__ring"><i class="bi bi-cloud-arrow-up"></i></div>
+        <p class="dropzone__title">Drop your resume here</p>
+        <p class="dropzone__hint">PDF &middot; DOCX &middot; TXT</p>
+        <button type="button" class="btn btn--ghost" id="browseBtn">Browse file</button>
+        <p class="dropzone__filename" id="fileName" hidden><i class="bi bi-file-earmark-check"></i> <span></span></p>
+      </div>
+
+      <div class="or-divider"><span>or describe yourself</span></div>
+
+      <label class="field-label" for="chatInput">Professional introduction</label>
+      <textarea
+        id="chatInput"
+        class="textarea"
+        rows="4"
+        placeholder="I am an AI Engineer with Python, Django, PyTorch and LangChain experience..."
+      ></textarea>
+
+      <button class="btn btn--primary btn--block btn--lg" id="analyzeBtn">
+        <i class="bi bi-search"></i> Analyze profile
+      </button>
+    </div>
+  </section>
+
+  <!-- ================= SCREEN 2 · PROFILE ================= -->
+  <section class="screen" id="screen-profile" hidden aria-labelledby="profileTitle">
+    <div class="screen-header">
+      <p class="eyebrow"><i class="bi bi-person-badge"></i> Step 2</p>
+      <h2 id="profileTitle" class="screen-header__title">Your profile, decoded</h2>
+    </div>
+
+    <div class="grid" id="profileGrid">
+
+      <article class="glass-card glass-card--identity">
+        <div class="identity__top">
+          <div>
+            <p class="card__label">Candidate</p>
+            <h3 class="identity__name" id="pName">&mdash;</h3>
+            <p class="identity__role" id="pRole">&mdash;</p>
+            <div class="tag-row" id="pSecondaryRoles"></div>
+          </div>
+          <span class="badge-pill" id="pExperience">&mdash;</span>
+        </div>
+        <div class="identity__meta">
+          <div><dt><i class="bi bi-mortarboard"></i> Education</dt><dd id="pEducation">&mdash;</dd></div>
+        </div>
+      </article>
+
+      <article class="glass-card">
+        <p class="card__label"><i class="bi bi-file-text"></i> Professional summary</p>
+        <p class="card__body" id="pSummary">&mdash;</p>
+      </article>
+
+      <article class="glass-card">
+        <p class="card__label"><i class="bi bi-cpu"></i> Skills</p>
+        <div class="tag-row" id="pSkills"></div>
+      </article>
+
+      <article class="glass-card">
+        <p class="card__label"><i class="bi bi-kanban"></i> Projects</p>
+        <div class="stack" id="pProjects"></div>
+      </article>
+
+      <article class="glass-card">
+        <p class="card__label"><i class="bi bi-trophy"></i> Achievements</p>
+        <ul class="bullet-list" id="pAchievements"></ul>
+      </article>
+
+      <article class="glass-card">
+        <p class="card__label"><i class="bi bi-geo-alt"></i> Preferred locations</p>
+        <div class="tag-row tag-row--outline" id="pLocations"></div>
+      </article>
+
+      <article class="glass-card">
+        <p class="card__label"><i class="bi bi-building"></i> Work type</p>
+        <div class="tag-row tag-row--outline" id="pWorkType"></div>
+      </article>
+
+      <article class="glass-card">
+        <p class="card__label"><i class="bi bi-tags"></i> Keywords</p>
+        <div class="tag-row tag-row--mono" id="pKeywords"></div>
+      </article>
+
+    </div>
+
+    <div class="action-row">
+      <button class="btn btn--primary btn--lg" id="findJobsBtn"><i class="bi bi-briefcase"></i> Get jobs</button>
+      <button class="btn btn--secondary btn--lg" id="optimizeResumeBtn"><i class="bi bi-magic"></i> Optimize resume</button>
+      <button class="btn btn--text" data-nav="upload"><i class="bi bi-arrow-repeat"></i> Upload new resume</button>
+    </div>
+  </section>
+
+  <!-- ================= SCREEN 3 · JOBS ================= -->
+  <section class="screen" id="screen-jobs" hidden aria-labelledby="jobsTitle">
+    <div class="screen-header">
+      <p class="eyebrow"><i class="bi bi-broadcast"></i> Step 3</p>
+      <h2 id="jobsTitle" class="screen-header__title">Matching jobs</h2>
+    </div>
+
+    <div class="jobs-group">
+      <p class="jobs-group__label"><i class="bi bi-star-fill"></i> Best match</p>
+      <div class="jobs-grid" id="primaryJobs"></div>
+    </div>
+
+    <div class="jobs-group" id="secondaryJobsWrap" hidden>
+      <p class="jobs-group__label"><i class="bi bi-collection"></i> Also worth a look</p>
+      <div class="jobs-grid" id="secondaryJobs"></div>
+    </div>
+
+    <div class="action-row">
+      <button class="btn btn--secondary" data-nav="profile"><i class="bi bi-arrow-left"></i> Back to profile</button>
+      <button class="btn btn--primary" id="optimizeResumeBtnJobs"><i class="bi bi-magic"></i> Optimize resume</button>
+      <button class="btn btn--text" data-nav="upload"><i class="bi bi-arrow-repeat"></i> Upload new resume</button>
+    </div>
+  </section>
+
+  <!-- ================= SCREEN 4 · RESUME ================= -->
+  <section class="screen" id="screen-resume" hidden aria-labelledby="resumeTitle">
+    <div class="resume-success">
+      <div class="success-badge"><i class="bi bi-check-lg"></i></div>
+      <h2 id="resumeTitle" class="screen-header__title">Resume optimized successfully</h2>
+      <p class="hero__subtitle">Your ATS-friendly resume is ready to download.</p>
+      <a class="btn btn--primary btn--lg" id="downloadResumeBtn" download="Optimized_Resume.pdf">
+        <i class="bi bi-download"></i> Download resume
+      </a>
+    </div>
+
+    <div class="glass-panel resume-preview" id="resumePreviewWrap" hidden>
+      <p class="card__label"><i class="bi bi-eye"></i> Preview</p>
+      <iframe id="resumePreviewFrame" title="Resume preview"></iframe>
+    </div>
+
+    <div class="action-row">
+      <button class="btn btn--secondary" data-nav="profile"><i class="bi bi-person-badge"></i> View profile</button>
+      <button class="btn btn--secondary" data-nav="jobs"><i class="bi bi-briefcase"></i> View jobs</button>
+      <button class="btn btn--text" data-nav="upload"><i class="bi bi-arrow-repeat"></i> Upload another resume</button>
+    </div>
+  </section>
+
+</main>
+
+<!-- ================= LOADING OVERLAY ================= -->
+<div class="loading-overlay" id="loadingOverlay" hidden>
+  <div class="radar">
+    <div class="radar__ring"></div>
+    <div class="radar__sweep"></div>
+  </div>
+  <p class="loading-overlay__text" id="loadingText">Analyzing your profile&hellip;</p>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<script src="{% static 'js/index.js' %}"></script>
+</body>
+</html>

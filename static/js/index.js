@@ -165,7 +165,7 @@
 
   // Wraps fetch with a timeout so a slow/hanging backend fails gracefully
   // instead of leaving the UI stuck with no feedback.
-  async function fetchWithTimeout(url, options = {}, timeoutMs = 90000) {
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 240000) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {

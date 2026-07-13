@@ -1,5 +1,4 @@
 from django.shortcuts import render, redirect
-from langchain_chroma import Chroma
 from langchain_community.document_loaders import PyPDFLoader, TextLoader, Docx2txtLoader
 from langchain_tavily import TavilySearch
 from django.http import HttpResponse
@@ -12,22 +11,17 @@ from rest_framework.response import Response
 from rest_framework import status
 from ai_agent_RAG.llmManager import llm1, llm2, llm1_jobs_queries_structured, llm1_profile_data_structured, llm2_jobs_queries_structured, llm2_profile_data_structured, llm1_optimized_resume_structured, llm2_optimized_resume_structured
 from ai_agent_RAG.splitter import splitter
-from ai_agent_RAG.embedding import embeddings
 from ai_agent_RAG.prompt_templates import profile_extraction_prompt, job_search_queries_prompt, resume_optimization_prompt, system_prompt_for_saving_profile_data
 from ai_agent_RAG.Data_Structure_Schema import JobsSearchQueriesStructure
 from ai_agent_RAG.resume_generater import generate_resume_pdf
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage, ToolMessage
+from ai_agent_RAG.vector_store import get_vector_store
 import os
 load_dotenv()
 
 
 messages = {}
 MAX_HISTORY = 20
-
-
-vector_store = Chroma(
-        embedding_function=embeddings,
-        persist_directory="./chroma_db")
 
 
 tavily_job_search = TavilySearch(
@@ -98,7 +92,7 @@ class UploadDocumentAPI(APIView):
         splitted_data = splitter.split_documents(document_data)
         for doc in splitted_data:
                 doc.metadata["session_id"] = session_id
-        vector_store.add_documents(splitted_data)
+        get_vector_store().add_documents(splitted_data)
         context = "\n\n".join(
             doc.page_content
             for doc in splitted_data

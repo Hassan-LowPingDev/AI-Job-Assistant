@@ -11,32 +11,42 @@
     upload: "/upload-docs",
     jobs: "/get-jobs",
     resume: "/optimize-resume",
+    chat: "/chat-bot",
   };
 
   /* ---------- state ---------- */
   let profileData = null;
   let jobsData = null;
-  let selectedFile = null;
   let resumeBlobUrl = null;
+  let selectedFile = null;
+  const chatMessages = []; // { role: 'user' | 'assistant', content: string }
 
-  /* ---------- screen refs ---------- */
+  /* ---------- element refs ---------- */
   const screens = {
     upload: document.getElementById("screen-upload"),
     profile: document.getElementById("screen-profile"),
     jobs: document.getElementById("screen-jobs"),
     resume: document.getElementById("screen-resume"),
+    chat: document.getElementById("screen-chat"),
   };
 
-  const navPills = {
-    profile: document.querySelector('.nav-pill[data-nav="profile"]'),
-    jobs: document.querySelector('.nav-pill[data-nav="jobs"]'),
-  };
+  const navLinks = Array.from(document.querySelectorAll(".nav-link"));
+
+  const profileEmpty = document.getElementById("profileEmpty");
+  const profileContent = document.getElementById("profileContent");
+  const jobsEmptyNoProfile = document.getElementById("jobsEmptyNoProfile");
+  const jobsEmptyNoJobs = document.getElementById("jobsEmptyNoJobs");
+  const jobsContent = document.getElementById("jobsContent");
+  const resumeEmptyNoProfile = document.getElementById("resumeEmptyNoProfile");
+  const resumeEmptyNoResume = document.getElementById("resumeEmptyNoResume");
+  const resumeContent = document.getElementById("resumeContent");
+  const chatEmptyNoProfile = document.getElementById("chatEmptyNoProfile");
+  const chatContent = document.getElementById("chatContent");
 
   const loadingOverlay = document.getElementById("loadingOverlay");
   const loadingText = document.getElementById("loadingText");
   const toastStack = document.getElementById("toastStack");
 
-  /* ---------- upload elements ---------- */
   const dropzone = document.getElementById("dropzone");
   const fileInput = document.getElementById("fileInput");
   const browseBtn = document.getElementById("browseBtn");
@@ -44,11 +54,12 @@
   const chatInput = document.getElementById("chatInput");
   const analyzeBtn = document.getElementById("analyzeBtn");
 
-  /* ---------- action elements ---------- */
   const findJobsBtn = document.getElementById("findJobsBtn");
+  const findJobsCta = document.getElementById("findJobsCta");
   const optimizeResumeBtn = document.getElementById("optimizeResumeBtn");
   const optimizeResumeBtnJobs = document.getElementById("optimizeResumeBtnJobs");
-  const downloadResumeBtn = document.getElementById("downloadResumeBtn");
+  const optimizeResumeCta = document.getElementById("optimizeResumeCta");
+  const downloadAgainBtn = document.getElementById("downloadAgainBtn");
   const resumePreviewWrap = document.getElementById("resumePreviewWrap");
   const resumePreviewFrame = document.getElementById("resumePreviewFrame");
 
@@ -56,8 +67,15 @@
   const secondaryJobsEl = document.getElementById("secondaryJobs");
   const secondaryJobsWrap = document.getElementById("secondaryJobsWrap");
 
+  const chatLog = document.getElementById("chatLog");
+  const chatEmpty = document.getElementById("chatEmpty");
+  const chatForm = document.getElementById("chatForm");
+  const chatMessageInput = document.getElementById("chatMessageInput");
+  const chatSendBtn = document.getElementById("chatSendBtn");
+
   const allActionButtons = [
-    analyzeBtn, browseBtn, findJobsBtn, optimizeResumeBtn, optimizeResumeBtnJobs,
+    analyzeBtn, browseBtn, findJobsBtn, findJobsCta,
+    optimizeResumeBtn, optimizeResumeBtnJobs, optimizeResumeCta, downloadAgainBtn,
   ];
 
   /* =========================================================
@@ -70,36 +88,45 @@
       el.hidden = !isActive;
       el.classList.toggle("screen--active", isActive);
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    navLinks.forEach((link) => link.classList.toggle("is-active", link.dataset.nav === name));
+    window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
   }
 
   function showUpload() { setActiveScreen("upload"); }
 
   function showProfile() {
-    if (!profileData) return showUpload();
     setActiveScreen("profile");
+    profileEmpty.hidden = !!profileData;
+    profileContent.hidden = !profileData;
   }
 
   function showJobs() {
-    if (!jobsData) return showProfile();
     setActiveScreen("jobs");
+    jobsEmptyNoProfile.hidden = !!profileData;
+    jobsEmptyNoJobs.hidden = !profileData || !!jobsData;
+    jobsContent.hidden = !jobsData;
   }
 
   function showResume() {
-    if (!resumeBlobUrl) return showProfile();
     setActiveScreen("resume");
+    resumeEmptyNoProfile.hidden = !!profileData;
+    resumeEmptyNoResume.hidden = !profileData || !!resumeBlobUrl;
+    resumeContent.hidden = !resumeBlobUrl;
   }
 
-  const ROUTES = { upload: showUpload, profile: showProfile, jobs: showJobs, resume: showResume };
+  function showChat() {
+    setActiveScreen("chat");
+    chatEmptyNoProfile.hidden = !!profileData;
+    chatContent.hidden = !profileData;
+    if (profileData) chatMessageInput.focus();
+  }
+
+  const ROUTES = { upload: showUpload, profile: showProfile, jobs: showJobs, resume: showResume, chat: showChat };
 
   document.addEventListener("click", (e) => {
     const trigger = e.target.closest("[data-nav]");
-    if (trigger && ROUTES[trigger.dataset.nav]) ROUTES[trigger.dataset.nav]();
+    if (trigger && !trigger.disabled && ROUTES[trigger.dataset.nav]) ROUTES[trigger.dataset.nav]();
   });
-
-  function revealNavPill(name) {
-    if (navPills[name]) navPills[name].hidden = false;
-  }
 
   /* =========================================================
      Loading overlay + toasts
@@ -119,11 +146,8 @@
   function showToast(message, type = "default") {
     const toast = document.createElement("div");
     toast.className = `toast${type !== "default" ? ` toast--${type}` : ""}`;
-    const icon = type === "success" ? "bi-check-circle" : type === "error" ? "bi-exclamation-circle" : "bi-info-circle";
-    toast.innerHTML = `<i class="bi ${icon}"></i><span></span>`;
-    toast.querySelector("span").textContent = message;
+    toast.textContent = message;
     toastStack.appendChild(toast);
-
     setTimeout(() => {
       toast.classList.add("is-leaving");
       toast.addEventListener("animationend", () => toast.remove(), { once: true });
@@ -137,6 +161,23 @@
   function getCookie(name) {
     const match = document.cookie.match(new RegExp(`(^|;\\s*)${name}=([^;]*)`));
     return match ? decodeURIComponent(match[2]) : null;
+  }
+
+  // Wraps fetch with a timeout so a slow/hanging backend fails gracefully
+  // instead of leaving the UI stuck with no feedback.
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 90000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } catch (err) {
+      if (err.name === "AbortError") {
+        throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s.`);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function escapeHtml(str) {
@@ -165,6 +206,17 @@
       return new URL(url).hostname.replace(/^www\./, "");
     } catch {
       return "";
+    }
+  }
+
+  // Renders assistant markdown (bold, lists, code, etc.) safely. Falls back
+  // to plain escaped text with line breaks if the CDN libraries didn't load.
+  function renderMarkdown(text) {
+    try {
+      const raw = window.marked.parse(text || "", { breaks: true });
+      return window.DOMPurify.sanitize(raw);
+    } catch {
+      return escapeHtml(text).replace(/\n/g, "<br>");
     }
   }
 
@@ -238,26 +290,28 @@
     showLoader("Analyzing your profile…");
 
     try {
-      const response = await fetch(ENDPOINTS.upload, {
+      const response = await fetchWithTimeout(ENDPOINTS.upload, {
         method: "POST",
         headers: { "X-CSRFToken": getCookie("csrftoken") || "" },
         body: formData,
       });
 
-      if (!response.ok) throw new Error(`Upload failed with status ${response.status}`);
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || `Upload failed with status ${response.status}`);
+      }
 
       profileData = await response.json();
       jobsData = null;
       resumeBlobUrl = null;
       renderProfile(profileData);
-      revealNavPill("profile");
       hideLoader();
       showProfile();
       showToast("Profile analyzed successfully.", "success");
     } catch (err) {
       console.error(err);
       hideLoader();
-      showToast("Unable to analyze profile.", "error");
+      showToast(err.message || "Unable to analyze profile.", "error");
     }
   }
 
@@ -321,7 +375,7 @@
     showLoader("Searching matching jobs…");
 
     try {
-      const response = await fetch(ENDPOINTS.jobs, {
+      const response = await fetchWithTimeout(ENDPOINTS.jobs, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -334,23 +388,17 @@
 
       jobsData = await response.json();
       renderJobs(jobsData);
-      revealNavPill("jobs");
       hideLoader();
       showJobs();
       showToast("Jobs found.", "success");
     } catch (err) {
       console.error(err);
       hideLoader();
-      showToast("Unable to fetch jobs.", "error");
+      showToast(err.message || "Unable to fetch jobs.", "error");
     }
   }
 
-  /* =========================================================
-     4. Render job results
-     ========================================================= */
-
   function jobCardsFrom(searchResult) {
-    // Tavily search responses look like { query, results: [{ title, url, content }, ...] }
     if (!searchResult) return [];
     const results = Array.isArray(searchResult) ? searchResult : searchResult.results;
     return results || [];
@@ -358,17 +406,15 @@
 
   function buildJobCard(job) {
     const card = document.createElement("article");
-    card.className = "glass-card job-card";
+    card.className = "card job-card";
     const source = hostnameFromUrl(job.url);
     card.innerHTML = `
       <h3 class="job-card__title">${escapeHtml(job.title || "Job opening")}</h3>
-      ${job.company ? `<p class="job-card__meta"><i class="bi bi-building"></i> ${escapeHtml(job.company)}</p>` : ""}
-      ${job.location ? `<p class="job-card__meta"><i class="bi bi-geo-alt"></i> ${escapeHtml(job.location)}</p>` : ""}
+      ${job.company ? `<p class="job-card__meta">${escapeHtml(job.company)}</p>` : ""}
+      ${job.location ? `<p class="job-card__meta">${escapeHtml(job.location)}</p>` : ""}
       <p class="job-card__summary">${escapeHtml((job.content || "").slice(0, 160))}${(job.content || "").length > 160 ? "…" : ""}</p>
       ${source ? `<p class="job-card__source">${escapeHtml(source)}</p>` : ""}
-      <a class="btn btn--secondary job-card__link" href="${encodeURI(job.url || "#")}" target="_blank" rel="noopener noreferrer">
-        <i class="bi bi-box-arrow-up-right"></i> Apply
-      </a>
+      <a class="btn btn--secondary job-card__link" href="${encodeURI(job.url || "#")}" target="_blank" rel="noopener noreferrer">Apply</a>
     `;
     return card;
   }
@@ -395,15 +441,15 @@
   }
 
   /* =========================================================
-     5. Optimize resume → download + preview PDF
+     4. Optimize resume → download PDF
      ========================================================= */
 
   async function optimizeResume() {
     if (!profileData) return;
-    showLoader("Generating ATS resume…");
+    showLoader("Generating your resume…");
 
     try {
-      const response = await fetch(ENDPOINTS.resume, {
+      const response = await fetchWithTimeout(ENDPOINTS.resume, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -418,13 +464,10 @@
       if (resumeBlobUrl) URL.revokeObjectURL(resumeBlobUrl);
       resumeBlobUrl = URL.createObjectURL(blob);
 
-      downloadResumeBtn.href = resumeBlobUrl;
-      downloadResumeBtn.download = `${(profileData.name || "resume").replace(/\s+/g, "_")}.pdf`;
+      triggerDownload(resumeBlobUrl, `${(profileData.name || "resume").replace(/\s+/g, "_")}.pdf`);
 
-      if (typeof resumePreviewFrame.src === "string") {
-        resumePreviewFrame.src = resumeBlobUrl;
-        resumePreviewWrap.hidden = false;
-      }
+      resumePreviewFrame.src = resumeBlobUrl;
+      resumePreviewWrap.hidden = false;
 
       hideLoader();
       showResume();
@@ -432,9 +475,110 @@
     } catch (err) {
       console.error(err);
       hideLoader();
-      showToast("Unable to generate resume.", "error");
+      showToast(err.message || "Unable to generate resume.", "error");
     }
   }
+
+  function triggerDownload(url, filename) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  function downloadAgain() {
+    if (!resumeBlobUrl) return;
+    triggerDownload(resumeBlobUrl, `${(profileData?.name || "resume").replace(/\s+/g, "_")}.pdf`);
+  }
+
+  /* =========================================================
+     5. Chat
+     ========================================================= */
+
+  function autoResizeTextarea(el) {
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }
+
+  chatMessageInput.addEventListener("input", () => autoResizeTextarea(chatMessageInput));
+
+  chatMessageInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      chatForm.requestSubmit();
+    }
+  });
+
+  function appendChatBubble(role, content) {
+    chatEmpty.hidden = true;
+    const bubble = document.createElement("div");
+    bubble.className = `chat-bubble chat-bubble--${role}`;
+    if (role === "assistant") {
+      bubble.innerHTML = renderMarkdown(content);
+    } else {
+      bubble.textContent = content;
+    }
+    chatLog.appendChild(bubble);
+    chatLog.scrollTop = chatLog.scrollHeight;
+    return bubble;
+  }
+
+  function appendTypingBubble() {
+    const bubble = document.createElement("div");
+    bubble.className = "chat-bubble chat-bubble--assistant chat-bubble--typing";
+    bubble.innerHTML = "<span></span><span></span><span></span>";
+    chatLog.appendChild(bubble);
+    chatLog.scrollTop = chatLog.scrollHeight;
+    return bubble;
+  }
+
+  async function sendChatMessage(e) {
+    e.preventDefault();
+    const text = chatMessageInput.value.trim();
+    if (!text) return;
+
+    if (!profileData) {
+      showToast("Please upload your resume first.", "error");
+      return;
+    }
+
+    chatMessages.push({ role: "user", content: text });
+    appendChatBubble("user", text);
+    chatMessageInput.value = "";
+    autoResizeTextarea(chatMessageInput);
+    chatSendBtn.disabled = true;
+
+    const typingBubble = appendTypingBubble();
+
+    try {
+      const response = await fetchWithTimeout(ENDPOINTS.chat, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": getCookie("csrftoken") || "",
+        },
+        body: JSON.stringify({ user_chat: text }),
+      });
+
+      const body = await response.json().catch(() => ({}));
+
+      if (!response.ok) throw new Error(body.error || `Chat failed with status ${response.status}`);
+
+      typingBubble.remove();
+      chatMessages.push({ role: "assistant", content: body.response });
+      appendChatBubble("assistant", body.response);
+    } catch (err) {
+      console.error(err);
+      typingBubble.remove();
+      showToast(err.message || "Chat is unavailable right now.", "error");
+    } finally {
+      chatSendBtn.disabled = false;
+    }
+  }
+
+  chatForm.addEventListener("submit", sendChatMessage);
 
   /* =========================================================
      Wire up events
@@ -442,6 +586,9 @@
 
   analyzeBtn.addEventListener("click", uploadProfile);
   findJobsBtn.addEventListener("click", findJobs);
+  findJobsCta.addEventListener("click", findJobs);
   optimizeResumeBtn.addEventListener("click", optimizeResume);
   optimizeResumeBtnJobs.addEventListener("click", optimizeResume);
+  optimizeResumeCta.addEventListener("click", optimizeResume);
+  downloadAgainBtn.addEventListener("click", downloadAgain);
 })();
